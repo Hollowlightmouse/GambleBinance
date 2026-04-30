@@ -2,6 +2,16 @@
 
 Una aplicación real-time de mercado de predicción de criptomonedas construida con Node.js, Socket.IO, Redis e integración de Binance API. Los usuarios predicen movimientos de precios (UP, DOWN, o HOLD) en rondas de 20 segundos y compiten en un leaderboard.
 
+## 🚀 Novedades y Mejoras Recientes (2026)
+
+- **Docker Compose Completo**: Ahora levanta `mi-redis`, `kafka`, `zookeeper`, `kafka-ui` y la app en contenedor (`gamblebitcoin`).
+- **Particiones de Kafka Optimizadas**: `market.prices.raw` y `market.bets.events` con 3 particiones para mayor throughput. Uso de `key` (`symbol` y `roundId`) para mantener orden parcial.
+- **Alertas de Anomalías Enriquecidas**: Las alertas y reportes de Spark ahora incluyen `trend` (UP/DOWN/HOLD), `avg_price`, `first_price` y `last_price`.
+- **Gráfico en Tiempo Real Estable**: Intervalo fijo de 3 segundos, usando siempre el último precio recibido para evitar saltos visuales.
+- **Limpieza de Streams**: Eliminados archivos no usados (`binance_py_stream.py`, `binanceStream.js`, `pythonBinanceBridge.js`). Solo se usa `binance_kafka_producer.py` vía `binanceKafkaProducer.js`.
+- **Configuración Centralizada**: Las variables de entorno se definen en `.env` y se cargan directamente en `app.js`, eliminando la necesidad de `src/config/env.js`.
+- **Reconexión de WebSockets**: Mejorada la resiliencia de `binance_kafka_producer.py` ante timeouts de Binance.
+
 ## 🎮 ¿Cómo Funciona el Juego?
 
 ### Flujo de Juego
@@ -190,17 +200,52 @@ KAFKA_ENABLED=true            # Auditoría de eventos
 
 ### Iniciar
 
-```bash
-npm start
-```
-
-Si quieres levantar contenedores (Redis + app en Docker):
-
+**Opción 1: Con Docker (Recomendado):**
 ```bash
 npm run start:docker
 ```
+Levanta contenedores: `mi-redis`, `kafka`, `zookeeper`, `kafka-ui` y `gamblebitcoin` (Node.js + Python).
+
+**Opción 2: Sin Docker (Local):**
+```bash
+npm install
+npm start
+```
+Requiere: Node.js 16+, Redis en `localhost:6379`, Kafka en `localhost:9092`, Python 3.13.
 
 El navegador se abrirá automáticamente en `http://localhost:3000`
+
+## 📦 Librerías Principales y por Qué
+
+- **Node.js + Express**: Servidor web y API REST.
+- **Socket.IO**: Comunicación bidireccional en tiempo real (precios, rondas, chat, alertas).
+- **ioredis**: Cliente para Redis (persistencia de usuarios, saldos, rondas, leaderboard).
+- **kafkajs**: Cliente Kafka en Node para enviar y consumir eventos.
+- **python-binance**: Cliente WebSocket de Binance para precios reales (en `binance_kafka_producer.py`).
+- **kafka-python**: Productor Kafka en Python para enviar ticks a `market.prices.raw`.
+- **pyspark**: Procesamiento de streams con ventanas de tiempo, watermarks y detección de anomalías.
+- **dotenv**: Carga de variables de entorno.
+- **uuid**: Generación de IDs únicos para rondas y apuestas.
+- **open**: Apertura automática del navegador.
+- **ws (WebSocket)**: Alternativa liviana para streams en Node (no usada actualmente).
+
+## 🌊 Flujo de Datos
+
+```
+[Binance WebSocket]
+       ↓
+[binance_kafka_producer.py] (Python + Kafka Producer)
+       ↓ (Kafka: market.prices.raw, key=symbol)
+[Kafka Broker]
+       ↓
+  ├─→ [Spark Processor] → Ventanas, Watermarks → [market.alerts] / CSV (data/)
+  │
+  └─→ [Node.js - kafkaStreamConsumer]
+         ↓
+    [Socket.IO] → [Frontend] (price_tick, anomaly_alert, rondas)
+         ↓
+    [Redis] (Persistencia de usuarios, apuestas, leaderboard)
+```
 
 ## 🏗️ Arquitectura del Sistema
 
