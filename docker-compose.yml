@@ -1,12 +1,6 @@
 version: "3.8"
 
 services:
-  mi-redis:
-    image: redis:7.2-alpine
-    container_name: mi-redis
-    ports:
-      - "6379:6379"
-
   zookeeper:
     image: confluentinc/cp-zookeeper:7.5.0
     container_name: zookeeper-1
@@ -40,12 +34,29 @@ services:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
 
+  kafka-init:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: kafka-init
+    depends_on:
+      - kafka
+    entrypoint: ["/bin/sh", "-c"]
+    command: >
+      echo 'Waiting for Kafka...' &&
+      kafka-ready -b kafka:29092 1 30 &&
+      kafka-topics --bootstrap-server kafka:29092 --create --topic market.prices.raw --partitions 3 --replication-factor 1 &&
+      kafka-topics --bootstrap-server kafka:29092 --create --topic market.bets.events --partitions 1 --replication-factor 1 &&
+      kafka-topics --bootstrap-server kafka:29092 --create --topic market.round.events --partitions 3 --replication-factor 1 &&
+      kafka-topics --bootstrap-server kafka:29092 --create --topic market.alerts --partitions 1 --replication-factor 1 &&
+      echo 'Topics ready' &&
+      exit 0
+    network_mode: "service:kafka"
+
   gamblebitcoin:
     build: .
     container_name: gamblebitcoin
     depends_on:
-      - mi-redis
       - kafka
+      - kafka-init
     environment:
       PORT: 3000
       REDIS_URL: redis://mi-redis:6379
